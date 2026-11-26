@@ -71,6 +71,7 @@ def read_me(current_user: UserPublic = Depends(get_current_user)):
     return AuthMeResponse(
         email=current_user.email,
         role=current_user.role,
+        department=current_user.department,
         profile=profile,
     )
 

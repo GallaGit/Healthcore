@@ -10,9 +10,10 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from services.app.core.deps import get_current_user
+from services.app.core.access import AccessModule
+from services.app.core.deps import require_human_module_access
 from services.app.core.database import is_inventory_db_configured
-from services.app.models.user import UserPublic
+from services.app.models.user import UserPublic, UserRole
 from services.reporting.schemas import (
     MonthlyClinicSupplyPerformanceResponse,
     PipelineTaskResponse,
@@ -24,6 +25,11 @@ from services.reporting.schemas import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/reporting", tags=["reporting"])
+
+_reporting_access = require_human_module_access(
+    AccessModule.REPORTING,
+    min_role=UserRole.SUPERVISOR,
+)
 
 
 def _require_db() -> None:
@@ -40,7 +46,7 @@ def _require_db() -> None:
     summary="Latest pipeline run metadata",
 )
 def get_latest_pipeline_run_endpoint(
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_reporting_access),
 ) -> PipelineRunResponse:
     """Return status/metadata of the most recent monthly clinic supply run."""
     _require_db()
@@ -67,7 +73,7 @@ def trigger_pipeline_run_endpoint(
         default=None,
         description="Optional month_start (ISO date). Overrides body when both set.",
     ),
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_reporting_access),
 ) -> PipelineTaskResponse:
     """Queue the ETL and return before the worker completes it."""
     _require_db()
@@ -94,7 +100,7 @@ def get_monthly_clinic_supply_performance(
         default=None,
         description="First day of month (UTC). Defaults to the latest computed month.",
     ),
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_reporting_access),
 ) -> MonthlyClinicSupplyPerformanceResponse:
     """Return CONTEXT KPI rows for one month (clinic_id as text \"1\"–\"12\")."""
     _require_db()

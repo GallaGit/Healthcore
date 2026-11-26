@@ -29,7 +29,7 @@ from services.app.domain.user_service import UserNotFoundError, get_user_by_id
 from services.app.models.user import UserPublic, UserRole
 from services.app.schemas import AgentQueryRequest, AgentQueryResponse
 
-_STAFF_ROLES = frozenset({UserRole.ADMIN, UserRole.MANAGER})
+_STAFF_ROLES = frozenset({UserRole.ADMIN, UserRole.SUPERVISOR})
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,8 @@ The router only orchestrates HTTP; persistence and rules live in domain/models.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from services.app.core.deps import get_current_user
+from services.app.core.access import AccessModule
+from services.app.core.deps import require_human_module_access
 from services.app.domain.supplier_service import (
     SupplierNotFoundError,
     create_supplier,
@@ -20,15 +21,20 @@ from services.app.models.supplier import (
     SupplierResponse,
     SupplierStatusUpdate,
 )
-from services.app.models.user import DetailResponse, UserPublic
+from services.app.models.user import DetailResponse, UserPublic, UserRole
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
+
+_suppliers_access = require_human_module_access(
+    AccessModule.SUPPLIERS,
+    min_role=UserRole.SUPERVISOR,
+)
 
 
 @router.post("", response_model=SupplierResponse, status_code=201)
 def create_supplier_endpoint(
     payload: SupplierCreate,
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """Register a new supplier. Rejects invalid data with 422."""
     return create_supplier(payload)
@@ -38,7 +44,7 @@ def create_supplier_endpoint(
 def list_suppliers_endpoint(
     country: str | None = Query(default=None),
     category: str | None = Query(default=None),
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """List all suppliers, optionally filtered by country and/or category."""
     return list_suppliers(country=country, category=category)
@@ -47,7 +53,7 @@ def list_suppliers_endpoint(
 @router.get("/{supplier_id}", response_model=SupplierResponse)
 def get_supplier_endpoint(
     supplier_id: int,
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """Get a single supplier by ID. Returns 404 if not found."""
     try:
@@ -60,7 +66,7 @@ def get_supplier_endpoint(
 def update_supplier_rate_endpoint(
     supplier_id: int,
     payload: SupplierRateUpdate,
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """Update a supplier's monthly rate and record the timestamp."""
     try:
@@ -73,7 +79,7 @@ def update_supplier_rate_endpoint(
 def update_supplier_status_endpoint(
     supplier_id: int,
     payload: SupplierStatusUpdate,
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """Activate or suspend a supplier. Rejects invalid status with 422."""
     try:
@@ -89,7 +95,7 @@ def update_supplier_status_endpoint(
 )
 def delete_supplier_endpoint(
     supplier_id: int,
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(_suppliers_access),
 ):
     """Delete a supplier from the directory. Returns 404 if not found."""
     try:

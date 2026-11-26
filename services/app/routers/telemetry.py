@@ -10,9 +10,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 from sqlmodel import Session
 
 from services.app.core.database import get_engine, is_inventory_db_configured
-from services.app.core.deps import get_current_user
+from services.app.core.deps import require_roles
 from services.app.core.ttl_cache import telemetry_report_cache
 from services.app.domain import telemetry_service
+from services.app.models.user import UserRole
 from services.app.models.user import UserPublic
 from services.app.schemas import (
     TelemetryBatch,
@@ -110,7 +111,7 @@ def get_telemetry_report(
         description="ISO 8601 exclusive end (UTC). Defaults to now.",
     ),
     session: Session = Depends(get_telemetry_db),
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(require_roles(UserRole.ADMIN)),
 ) -> TelemetryReportResponse:
     """Serve cached operational metrics for a resolved period (TTL 60s)."""
     start, end = _resolve_report_period(start_date, end_date)

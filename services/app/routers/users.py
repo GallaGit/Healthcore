@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from services.app.core.deps import (
     get_current_user,
     public_registration_allowed,
+    require_roles,
     require_self_or_admin,
 )
 from services.app.domain.user_service import (
@@ -38,6 +39,7 @@ def register_user(payload: UserCreate):
             id=user.id,
             is_active=user.is_active,
             role=user.role,
+            department=user.department,
             created_at=user.created_at,
         )
     except ValueError as exc:
@@ -46,16 +48,18 @@ def register_user(payload: UserCreate):
 
 @router.get("", response_model=list[UserPublic])
 def list_users_endpoint(
-    _current_user: UserPublic = Depends(get_current_user),
+    _current_user: UserPublic = Depends(require_roles(UserRole.ADMIN)),
 ):
+    """Directory listing is Admin-only (use /admin/access/users for RBAC UI)."""
     return list_users()
 
 
 @router.get("/{user_id}", response_model=UserPublic)
 def get_user_endpoint(
     user_id: int,
-    _current_user: UserPublic = Depends(get_current_user),
+    current_user: UserPublic = Depends(get_current_user),
 ):
+    require_self_or_admin(current_user, user_id)
     try:
         return get_user_by_id(user_id)
     except UserNotFoundError:
@@ -70,6 +74,8 @@ def update_user_endpoint(
 ):
     require_self_or_admin(current_user, user_id)
     if payload.role is not None and current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    if payload.department is not None and current_user.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     try:
         return update_user(user_id, payload)
