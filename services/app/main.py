@@ -11,6 +11,7 @@ from services.app.core.middleware import timing_middleware
 from services.app.routers.incidents import router as incidents_router
 from services.app.routers.suppliers import router as suppliers_router
 from services.app.routers.users import router as users_router
+from services.app.routers.admin_access import router as admin_access_router
 from services.app.routers.auth import router as auth_router
 from services.app.routers.oauth import router as oauth_router
 from services.app.routers.profiles import router as profiles_router
@@ -126,6 +127,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 app.include_router(incidents_router)
 app.include_router(suppliers_router)
 app.include_router(users_router)
+app.include_router(admin_access_router)
 app.include_router(auth_router)
 app.include_router(oauth_router)
 app.include_router(profiles_router)
