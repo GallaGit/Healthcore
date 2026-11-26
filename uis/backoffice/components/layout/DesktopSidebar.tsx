@@ -7,12 +7,13 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import {
   DASHBOARD_HREF,
   DASHBOARD_ICON,
-  WORK_NAV_GROUPS,
+  filterWorkNavGroups,
   isGroupActive,
   isPathActive,
   linkClassName,
   type NavGroup,
 } from "@/components/layout/navConfig";
+import { useAuthMe } from "@/hooks/useAuthMe";
 
 function NavGroupSectionInner({
   group,
@@ -98,6 +99,8 @@ function NavGroupSection({ group }: { group: NavGroup }) {
 
 export function DesktopSidebar() {
   const pathname = usePathname();
+  const me = useAuthMe();
+  const navGroups = filterWorkNavGroups(me?.role, me?.department);
   const dashboardActive = isPathActive(pathname, DASHBOARD_HREF);
 
   return (
@@ -130,7 +133,7 @@ export function DesktopSidebar() {
           Dashboard
         </Link>
 
-        {WORK_NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <NavGroupSection key={group.id} group={group} />
         ))}
       </nav>

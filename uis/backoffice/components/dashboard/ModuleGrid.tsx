@@ -1,6 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { WORK_NAV_GROUPS, type NavGroup } from "@/components/layout/navConfig";
+import {
+  filterWorkNavGroups,
+  type NavGroup,
+} from "@/components/layout/navConfig";
+import { useAuthMe } from "@/hooks/useAuthMe";
 
 /** Groups intentionally left off the dashboard grid (still reachable from the sidebar). */
 const HIDDEN_ON_DASHBOARD = new Set(["people-talent"]);
@@ -11,7 +17,10 @@ function moduleHref(group: NavGroup): string {
 
 /** Module shortcuts generated from the sidebar config, so both stay in sync. */
 export function ModuleGrid() {
-  const modules = WORK_NAV_GROUPS.filter((group) => !HIDDEN_ON_DASHBOARD.has(group.id));
+  const me = useAuthMe();
+  const modules = filterWorkNavGroups(me?.role, me?.department).filter(
+    (group) => !HIDDEN_ON_DASHBOARD.has(group.id),
+  );
   return (
     <section aria-labelledby="dashboard-modules-heading">
       <h2 id="dashboard-modules-heading" className="mb-3 text-lg font-semibold text-slate-900 dark:text-slate-50">

@@ -5,12 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import {
-  WORK_NAV_GROUPS,
+  filterWorkNavGroups,
   isGroupActive,
   isPathActive,
   linkClassName,
   type NavGroup,
 } from "@/components/layout/navConfig";
+import { useAuthMe } from "@/hooks/useAuthMe";
 
 interface OfficeMenuProps {
   open: boolean;
@@ -96,6 +97,8 @@ function OfficeGroup({
 
 export function OfficeMenu({ open, onClose }: OfficeMenuProps) {
   const pathname = usePathname();
+  const me = useAuthMe();
+  const navGroups = filterWorkNavGroups(me?.role, me?.department);
   const previousPathname = useRef(pathname);
 
   useEffect(() => {
@@ -146,7 +149,7 @@ export function OfficeMenu({ open, onClose }: OfficeMenuProps) {
           </p>
         </div>
         <nav className="space-y-1 px-3 py-3">
-          {WORK_NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <OfficeGroup key={group.id} group={group} onNavigate={onClose} />
           ))}
         </nav>

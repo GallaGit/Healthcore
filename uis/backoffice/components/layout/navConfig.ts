@@ -6,6 +6,7 @@ import {
   Boxes,
   FileText,
   LayoutDashboard,
+  Shield,
   Siren,
   Truck,
   Users,
@@ -105,12 +106,69 @@ export const WORK_NAV_GROUPS: NavGroup[] = [
     icon: Users,
     items: [],
   },
+  {
+    id: "admin-access",
+    description: "Assign Empleado / Supervisor / Admin and HealthCore departments.",
+    label: "Roles & departments",
+    href: "/admin/access",
+    icon: Shield,
+    items: [],
+  },
 ];
 
 export const ACCOUNT_MENU_ITEMS: NavLinkItem[] = [
   { href: "/account/profile", label: "Profile" },
   { href: "/account/change-password", label: "Change password" },
 ];
+
+/** UX-only module → departments map (API still enforces 403). */
+const NAV_MODULE_DEPARTMENTS: Record<string, readonly string[]> = {
+  incidents: ["clinical_operations"],
+  inventory: ["clinical_operations", "revenue_finance"],
+  suppliers: ["revenue_finance"],
+  reporting: ["clinical_operations", "executive"],
+  "people-talent": ["people"],
+  "rfp-intake": ["revenue_finance"],
+};
+
+/**
+ * Hide nav entries the caller cannot use.
+ * Employees only keep Knowledge (agent); Telemetry is Admin-only.
+ * Supervisors see modules owned by their department. Admin sees all.
+ */
+export function filterWorkNavGroups(
+  role: string | undefined | null,
+  department: string | undefined | null,
+): NavGroup[] {
+  const normalizedRole = String(role || "employee").toLowerCase();
+  const isAdmin = normalizedRole === "admin";
+  const isEmployee =
+    normalizedRole === "employee" || normalizedRole === "user";
+  const dept = String(department || "").toLowerCase();
+
+  return WORK_NAV_GROUPS.filter((group) => {
+    if (group.id === "admin-access") {
+      return isAdmin;
+    }
+    if (group.id === "telemetry") {
+      return isAdmin;
+    }
+    if (group.id === "knowledge") {
+      return true;
+    }
+    if (isEmployee) {
+      return false;
+    }
+    if (isAdmin) {
+      return true;
+    }
+    const owners = NAV_MODULE_DEPARTMENTS[group.id];
+    if (!owners) {
+      return true;
+    }
+    return Boolean(dept) && owners.includes(dept);
+  });
+}
 
 export function isPathActive(pathname: string, href: string): boolean {
   if (href === "/") {

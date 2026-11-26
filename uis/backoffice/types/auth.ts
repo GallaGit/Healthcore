@@ -1,3 +1,16 @@
+/** Capability axis — what the person may do. */
+export type UserRole = "employee" | "supervisor" | "admin";
+
+/** Data-scope axis — which information concerns the person. */
+export type Department =
+  | "clinical_operations"
+  | "patient_access"
+  | "revenue_finance"
+  | "compliance"
+  | "people"
+  | "technology"
+  | "executive";
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;
@@ -20,7 +33,8 @@ export interface UserPublic {
   id: number;
   email: string;
   is_active: boolean;
-  role: string;
+  role: UserRole | string;
+  department?: Department | string | null;
   created_at: string;
 }
 
@@ -28,7 +42,8 @@ export interface UserPublic {
 export interface RegisterResponse {
   id: number;
   is_active: boolean;
-  role: string;
+  role: UserRole | string;
+  department?: Department | string | null;
   created_at: string;
 }
 
@@ -42,7 +57,8 @@ export interface ProfilePublic {
 
 export interface AuthMeResponse {
   email: string;
-  role: string;
+  role: UserRole | string;
+  department?: Department | string | null;
   profile: ProfilePublic | null;
 }
 
