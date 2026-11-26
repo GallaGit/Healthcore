@@ -8,13 +8,46 @@ from services.app.models.profile import ProfilePublic
 
 
 class UserRole(str, Enum):
+    """Capability axis — what the person may do in the system."""
+
+    EMPLOYEE = "employee"
+    SUPERVISOR = "supervisor"
     ADMIN = "admin"
-    MANAGER = "manager"
-    USER = "user"
+
+
+class Department(str, Enum):
+    """Data-scope axis — which information concerns the person."""
+
+    CLINICAL_OPERATIONS = "clinical_operations"
+    PATIENT_ACCESS = "patient_access"
+    REVENUE_FINANCE = "revenue_finance"
+    COMPLIANCE = "compliance"
+    PEOPLE = "people"
+    TECHNOLOGY = "technology"
+    EXECUTIVE = "executive"
+
+
+# Legacy TinyDB / JWT-era role strings → current UserRole values.
+LEGACY_ROLE_MAP: dict[str, UserRole] = {
+    "user": UserRole.EMPLOYEE,
+    "manager": UserRole.SUPERVISOR,
+    "employee": UserRole.EMPLOYEE,
+    "supervisor": UserRole.SUPERVISOR,
+    "admin": UserRole.ADMIN,
+}
+
+
+def normalize_role(raw: object) -> UserRole:
+    """Map stored role strings (including legacy) to ``UserRole``."""
+    value = getattr(raw, "value", raw)
+    key = str(value or "").strip().lower()
+    if key in LEGACY_ROLE_MAP:
+        return LEGACY_ROLE_MAP[key]
+    return UserRole(key)
 
 
 class UserCreate(BaseModel):
-    """Public registration payload. Role is never accepted from the client."""
+    """Public registration payload. Role/department are never accepted from the client."""
 
     email: EmailStr
     password: str = Field(min_length=8)
@@ -27,6 +60,7 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     password: str | None = Field(default=None, min_length=8)
     role: UserRole | None = None
+    department: Department | None = None
     is_active: bool | None = None
 
 
@@ -35,6 +69,7 @@ class UserPublic(BaseModel):
     email: EmailStr
     is_active: bool
     role: UserRole
+    department: Department | None = None
     created_at: datetime
 
 
@@ -44,6 +79,7 @@ class RegisterResponse(BaseModel):
     id: int
     is_active: bool
     role: UserRole
+    department: Department | None = None
     created_at: datetime
 
 
@@ -83,6 +119,7 @@ class AuthMeResponse(BaseModel):
 
     email: EmailStr
     role: UserRole
+    department: Department | None = None
     profile: ProfilePublic | None = None
 
 
