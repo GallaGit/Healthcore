@@ -74,6 +74,7 @@
   - `services/app/` (`main`, `core`, `models`, `schemas`, `domain`, `routers`)
   - `services/incidents_analysis/` (CLI/API shared incident CSV pipeline)
   - Auth: JWT via `python-jose`, passwords via `passlib`/`bcrypt`, TinyDB users/profiles, config from root `.env`
+  - RBAC (two axes): `UserRole` employee/supervisor/admin (capability) + `Department` (data scope); `services/app/core/access.py` + deps `require_human_module_access` / `require_module_access`; telemetry Admin-only; agent open to all human roles; design `docs/cybersecurity-analysis/rbac-role-department-design.md`; migrate `scripts/migrate_rbac_roles.py`
   - Inventory (Hito 5): SQLModel + Supabase PostgreSQL via `SUPABASE_DB_*` (or optional `DATABASE_URL`); TinyDB remains for auth only
   - Entities: `MedicalSupply`, `SupplyDelivery`, `SupplyConsumption` under `/inventory`
   - Serialization audit (**complete**): explicit `response_model` on all JSON routes; checklist `docs/audit/serialization-audit.md`

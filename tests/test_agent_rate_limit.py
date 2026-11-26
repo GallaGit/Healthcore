@@ -29,7 +29,7 @@ def _staff_user() -> UserPublic:
     return UserPublic(
         id=42,
         email="claire@healthcore.example",
-        role=UserRole.MANAGER,
+        role=UserRole.SUPERVISOR,
         is_active=True,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )

@@ -31,7 +31,7 @@ from services.app.core.security import (  # noqa: E402
     decode_token_claims,
 )
 from services.app.domain.user_service import UserNotFoundError  # noqa: E402
-from services.app.models.user import UserPublic, UserRole  # noqa: E402
+from services.app.models.user import Department, UserPublic, UserRole  # noqa: E402
 from services.app.routers import incidents as incidents_module  # noqa: E402
 from services.app.routers.auth import router as auth_router  # noqa: E402
 from services.app.routers.incidents import router as incidents_router  # noqa: E402
@@ -51,7 +51,8 @@ _HUMAN = UserPublic(
     id=11,
     email="qa.human@healthcore.example",
     is_active=True,
-    role=UserRole.USER,
+    role=UserRole.SUPERVISOR,
+    department=Department.CLINICAL_OPERATIONS,
     created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
 )
 

@@ -1,5 +1,28 @@
 # Progress
 
+## Latest Update (2026-11-24) — RBAC Admin console + Temas brief
+
+- Temas note: `Temas_del_bootcamp/Hitos finales/RBAC-Rol-y-Departamento.md`
+  (CTO brief + evaluation checklist).
+- Admin API `/admin/access/{roles,departments,users}` — Admin-only catalogs and
+  independent role/department assignment; CONTEXT department labels.
+- Backoffice `/admin/access` console; nav gated to Admin; incidents actions
+  hidden/disabled for Empleado.
+- Tests: `tests/test_admin_access.py` (403 for non-Admin; axes independence).
+
+## Latest Update (2026-11-24) — RBAC Role × Department
+
+- Independent axes: `role` (`employee`/`supervisor`/`admin`) and `department`
+  (CONTEXT set) on TinyDB users; legacy `user`/`manager` normalized on read.
+- Authz: `services/app/core/access.py` + `require_human_module_access` /
+  `require_module_access` in `deps.py` (capability then department → 403).
+- Wired: telemetry Admin-only; inventory/incidents/suppliers/reporting scoped;
+  agent HTTP open to all authenticated roles; Admin-only role/department edits.
+- Migration: `scripts/migrate_rbac_roles.py`. Design:
+  `docs/cybersecurity-analysis/rbac-role-department-design.md`.
+- Backoffice: `filterWorkNavGroups` + `useAuthMe` (UX only).
+- Tests: `tests/test_rbac_access.py` (+ fixture role renames).
+
 ## Latest Update (2026-11-06) — Hito 29 NIST AI secure practices
 
 - **Branch `feature/nist-security-practices`** (merged `feature/owasp-top10-audit`).

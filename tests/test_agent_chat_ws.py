@@ -40,14 +40,14 @@ def app(monkeypatch):
     user = UserPublic(
         id=42,
         email="staff@healthcore.example",
-        role=UserRole.MANAGER,
+        role=UserRole.SUPERVISOR,
         is_active=True,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
     guest = UserPublic(
         id=99,
         email="guest@healthcore.example",
-        role=UserRole.USER,
+        role=UserRole.EMPLOYEE,
         is_active=True,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )

@@ -21,7 +21,10 @@ from data.pipelines.rfp_intake.departments import (  # noqa: E402
 )
 
 
-def _user(role: UserRole = UserRole.USER, email: str = "user@healthcore.example") -> UserPublic:
+def _user(
+    role: UserRole = UserRole.EMPLOYEE,
+    email: str = "user@healthcore.example",
+) -> UserPublic:
     return UserPublic(
         id=1,
         email=email,
@@ -97,8 +100,8 @@ def test_registration_disabled_returns_403(monkeypatch) -> None:
 def test_department_approval_requires_owner_or_admin(monkeypatch) -> None:
     monkeypatch.setenv("RFP_COMPLIANCE_OWNER_EMAIL", "claire@healthcore.example")
     admin = _user(UserRole.ADMIN, "admin@healthcore.example")
-    owner = _user(UserRole.MANAGER, "claire@healthcore.example")
-    other = _user(UserRole.MANAGER, "other@healthcore.example")
+    owner = _user(UserRole.SUPERVISOR, "claire@healthcore.example")
+    other = _user(UserRole.SUPERVISOR, "other@healthcore.example")
     assert user_may_approve_department(admin, "compliance") is True
     assert user_may_approve_department(owner, "compliance") is True
     assert user_may_approve_department(other, "compliance") is False

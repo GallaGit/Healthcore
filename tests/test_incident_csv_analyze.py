@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 os.environ.setdefault("SECRET_KEY", "incident-csv-test-secret")
 
-from services.app.models.user import UserPublic, UserRole
+from services.app.core import deps
+from services.app.models.user import Department, UserPublic, UserRole
 from services.app.routers import incidents as incidents_module
 from services.incidents_analysis.csv_reader import (
     IncidentCsvError,
@@ -35,7 +36,8 @@ _USER = UserPublic(
     id=1,
     email="csv.tester@healthcore.example",
     is_active=True,
-    role=UserRole.USER,
+    role=UserRole.SUPERVISOR,
+    department=Department.CLINICAL_OPERATIONS,
     created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
 )
 
@@ -59,7 +61,7 @@ def client(tmp_path, monkeypatch):
     )
     application = FastAPI()
     application.include_router(incidents_module.router)
-    application.dependency_overrides[incidents_module.get_current_user] = lambda: _USER
+    application.dependency_overrides[deps.get_current_user] = lambda: _USER
     with TestClient(application) as test_client:
         yield test_client
     application.dependency_overrides.clear()

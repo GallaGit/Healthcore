@@ -30,14 +30,15 @@ from services.app.models.inventory import (  # noqa: E402
     SupplyConsumption,
     SupplyDelivery,
 )
-from services.app.models.user import UserPublic, UserRole  # noqa: E402
+from services.app.models.user import Department, UserPublic, UserRole  # noqa: E402
 from services.app.routers.inventory import router as inventory_router  # noqa: E402
 
 _USER = UserPublic(
     id=7,
     email="stock.tester@healthcore.example",
     is_active=True,
-    role=UserRole.USER,
+    role=UserRole.SUPERVISOR,
+    department=Department.CLINICAL_OPERATIONS,
     created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
 )
 
