@@ -69,6 +69,8 @@ class RagSettings:
     llm_api_key: str
     llm_api_url: str
     llm_model: str
+    # Qdrant Cloud / secured instances; empty = unauthenticated (local Compose).
+    qdrant_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> RagSettings:
@@ -88,6 +90,7 @@ class RagSettings:
             llm_api_key=os.getenv("LLM_API_KEY", ""),
             llm_api_url=os.getenv("LLM_API_URL", "https://api.groq.com/openai/v1"),
             llm_model=os.getenv("LLM_MODEL", ""),
+            qdrant_api_key=os.getenv("QDRANT_API_KEY", "").strip(),
         )
 
 
@@ -286,7 +289,11 @@ def embed_texts(texts: list[str], *, settings: RagSettings | None = None) -> lis
 def _get_qdrant_client(settings: RagSettings):
     from qdrant_client import QdrantClient
 
-    return QdrantClient(url=settings.qdrant_url, timeout=10)
+    return QdrantClient(
+        url=settings.qdrant_url,
+        api_key=settings.qdrant_api_key or None,
+        timeout=10,
+    )
 
 
 def chunk_point_id(
