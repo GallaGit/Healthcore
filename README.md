@@ -1,21 +1,25 @@
 # HealthCore
 
-HealthCore is an internal operations platform for a 12-clinic outpatient network in the United States and the United Kingdom. It gives clinic staff a knowledge assistant over company policies, an incident manager with CSV analysis, live inventory answers through an OAuth-protected MCP server, and an RFP intake pipeline with human-in-the-loop approval. Guardrails refuse patient PHI before any agent tool runs.
+Internal operations platform for a 12-clinic outpatient network in the United States and the United Kingdom.
 
-This monorepo also includes a public website for HealthCore.
+HealthCore gives clinic staff a knowledge assistant over company policies, an incident manager with CSV analysis, live inventory answers, and an RFP intake pipeline with human-in-the-loop approval. A dedicated MCP server exposes those operational tools to the agent, and guardrails refuse patient PHI before any tool runs. The monorepo also includes the public HealthCore website.
 
 _Esta documentación también está en [español](./README.es.md)._
 
+## Highlights
+
+- **OAuth 2.1 MCP server.** A standalone Model Context Protocol server (`mcps/incidents-inventory-mcp`, port 8100) exposes incident lookups and writes, the latest RFP ticket, and read-only inventory stock. It is an OAuth 2.1 resource server: the API issues RS256 service tokens; inventory writes are always refused.
+- **LangGraph agent with PHI guardrails.** A support agent retrieves policy chunks from Qdrant (RAG, retrieval threshold 0.25), keeps conversation state with a MemorySaver checkpointer and a separate episodic memory store, and talks to tools only through MCP. Jailbreak and patient-PHI prompts are blocked before any tool runs; model outputs and memory proposals are screened for PHI-like content. Staff chat with it in the backoffice over a WebSocket (`/agent/chat/ws`).
+- **RFP intake with human approval.** Staff upload a request PDF. The pipeline classifies the request, blocks PHI, drafts a response, and pauses for department approval (LangGraph SqliteSaver checkpoints). Status updates stream to the UI over SSE (`GET /rfp/events/stream`). Sample PDFs live in [`docs/rfp-request/rfp-requests/healthcore/`](./docs/rfp-request/rfp-requests/healthcore/).
+- **Async pipelines.** A Prefect flow builds monthly clinic supply performance and is queued through Celery (Redis broker; Flower is published in the dev stack). A sales-forecasting model can be trained and evaluated from scripts under `scripts/`.
+- **Staff backoffice and public site.** Next.js 16 + React 19 apps: the backoffice (`uis/backoffice`, port 3001) covers incidents, inventory, suppliers, knowledge chat, RFP intake, reporting, telemetry, and accounts; the website (`uis/website`, port 3000) is the public landing and application form.
+- **Production and dev stacks.** Docker Compose runs the API, MCP server, UIs, worker, Redis, and Qdrant together (`docker-compose.yml` for a production-like build, `docker-compose.dev.yml` for hot reload).
+
 ## Features
 
-- **Knowledge assistant.** Staff can ask questions about clinic policies and procedures. Answers are generated from a RAG corpus in Qdrant (retrieval threshold 0.25) by a LangGraph agent, with conversation state kept by a MemorySaver checkpointer and a separate episodic memory store. The chat is available in the backoffice and over a WebSocket (`/agent/chat/ws`).
-- **Guardrails.** Jailbreak and patient-PHI prompts are blocked before tools run. Model outputs and memory proposals are screened for PHI-like content. The same PHI detection is applied during RFP intake.
 - **Incidents.** Authenticated staff can register and track incidents, inspect a summary, and upload a CSV for analysis (`/incidents` in the backoffice; `POST /api/incidents/analyze`).
 - **Inventory and suppliers.** The backoffice manages medical supplies, deliveries, and usage, plus a supplier directory. Stock levels are computed in Supabase Postgres, not stored as a running total.
-- **Live operational tools via MCP.** A standalone Model Context Protocol server (`mcps/incidents-inventory-mcp`, port 8100) exposes incident lookups and writes, the latest RFP ticket, and read-only inventory stock. It is an OAuth 2.1 resource server: the API issues RS256 service tokens; inventory writes are always refused.
-- **RFP intake.** Staff upload a request PDF in the backoffice. The pipeline classifies the request, blocks PHI, drafts a response, and pauses for department approval (LangGraph SqliteSaver checkpoints). Status updates are streamed to the UI over SSE (`GET /rfp/events/stream`). Sample PDFs live in [`docs/rfp-request/rfp-requests/healthcore/`](./docs/rfp-request/rfp-requests/healthcore/).
-- **Reporting and forecasting.** A Prefect flow builds monthly clinic supply performance, queued through Celery (with Flower in the dev stack). A sales-forecasting model can be trained and evaluated from scripts under `scripts/`.
-- **Auth and accounts.** JWT login for the backoffice, profiles, and password reset email via Resend. Public registration can be disabled with `ALLOW_PUBLIC_REGISTRATION`.
+- **Auth and accounts.** JWT login for the backoffice, profiles, and password-reset email via Resend. Public registration can be disabled with `ALLOW_PUBLIC_REGISTRATION`.
 - **Telemetry.** The API accepts events at `POST /telemetry/events` and exposes an operational report. The public website remains unauthenticated (`/` and `/application`).
 
 ## Architecture
@@ -63,21 +67,21 @@ The LangGraph support agent runs inside the API process. It retrieves policy chu
 ## Repository structure
 
 ```text
-uis/website/                 Public Next.js site (:3000)
-uis/backoffice/              Staff operations UI (:3001)
-services/app/                FastAPI application
-services/incidents_analysis/ Shared CSV analysis logic
-services/reporting/          Monthly reporting API
+uis/website/                   Public Next.js site (:3000)
+uis/backoffice/                Staff operations UI (:3001)
+services/app/                  FastAPI application
+services/incidents_analysis/   Shared CSV analysis logic
+services/reporting/            Monthly reporting API
 mcps/incidents-inventory-mcp/  OAuth-protected MCP server
-data/pipelines/              LangGraph agent, RAG query, Prefect flow, RFP intake
-data/process/                RAG indexation and runtime data
-data/raw/                    Source datasets
-data/eval/                   Evaluation sets
-packages/shared/             Shared Python validation (`healthcore_shared`)
-src/                         Shared TypeScript utilities used by the backoffice
-scripts/                     Seeds, RFP runners, sales-model training
-docs/                        Design docs and the knowledge-base corpus
-tests/                       API, pipeline, MCP, and security tests
+data/pipelines/                LangGraph agent, RAG query, Prefect flow, RFP intake
+data/process/                  RAG indexation and runtime data
+data/raw/                      Source datasets
+data/eval/                     Evaluation sets
+packages/shared/               Shared Python validation (`healthcore_shared`)
+src/                           Shared TypeScript utilities used by the backoffice
+scripts/                       Seeds, RFP runners, sales-model training
+docs/                          Design docs and the knowledge-base corpus
+tests/                         API, pipeline, MCP, and security tests
 ```
 
 Company briefing: [`CONTEXT.md`](./CONTEXT.md).
@@ -204,4 +208,4 @@ cd uis/backoffice && npm run test:auth
 
 ## Author
 
-Built by [Ociel Gallardo](https://github.com/GallaGit) as a project in the AI Engineering program at [4Geeks Academy](https://4geeksacademy.com/en/career-programs/ai-engineering).
+[Ociel Gallardo](https://github.com/GallaGit)
