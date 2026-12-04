@@ -1,342 +1,211 @@
-# AI Engineering Company Project — Student Template
+# HealthCore
 
-[![4Geeks Academy](https://img.shields.io/badge/4Geeks-Academy-blue)](https://4geeksacademy.com)
-[![AI Engineering](https://img.shields.io/badge/track-AI%20Engineering-green)](https://4geeksacademy.com/es/programas-de-carrera/ingenieria-ia)
+Internal operations platform for a 12-clinic outpatient network in the United States and the United Kingdom.
 
-_Base template for transversal projects in the AI Engineering Career Program — 4Geeks Academy._
+HealthCore gives clinic staff a knowledge assistant over company policies, an incident manager with CSV analysis, live inventory answers, and an RFP intake pipeline with human-in-the-loop approval. A dedicated MCP server exposes those operational tools to the agent, and guardrails refuse patient PHI before any tool runs. The monorepo also includes the public HealthCore website.
 
-_Estas instrucciones tambien estan disponibles en [espanol](./README.es.md)._
+_Esta documentación también está en [español](./README.es.md)._
 
----
+## Highlights
 
-## Purpose
+- **OAuth 2.1 MCP server.** A standalone Model Context Protocol server (`mcps/incidents-inventory-mcp`, port 8100) exposes incident lookups and writes, the latest RFP ticket, and read-only inventory stock. It is an OAuth 2.1 resource server: the API issues RS256 service tokens; inventory writes are always refused.
+- **LangGraph agent with PHI guardrails.** A support agent retrieves policy chunks from Qdrant (RAG, retrieval threshold 0.25), keeps conversation state with a MemorySaver checkpointer and a separate episodic memory store, and talks to tools only through MCP. Jailbreak and patient-PHI prompts are blocked before any tool runs; model outputs and memory proposals are screened for PHI-like content. Staff chat with it in the backoffice over a WebSocket (`/agent/chat/ws`).
+- **RFP intake with human approval.** Staff upload a request PDF. The pipeline classifies the request, blocks PHI, drafts a response, and pauses for department approval (LangGraph SqliteSaver checkpoints). Status updates stream to the UI over SSE (`GET /rfp/events/stream`). Sample PDFs live in [`docs/rfp-request/rfp-requests/healthcore/`](./docs/rfp-request/rfp-requests/healthcore/).
+- **Async pipelines.** A Prefect flow builds monthly clinic supply performance and is queued through Celery (Redis broker; Flower is published in the dev stack). A sales-forecasting model can be trained and evaluated from scripts under `scripts/`.
+- **Staff backoffice and public site.** Next.js 16 + React 19 apps: the backoffice (`uis/backoffice`, port 3001) covers incidents, inventory, suppliers, knowledge chat, RFP intake, reporting, telemetry, and accounts; the website (`uis/website`, port 3000) is the public landing and application form.
+- **Production and dev stacks.** Docker Compose runs the API, MCP server, UIs, worker, Redis, and Qdrant together (`docker-compose.yml` for a production-like build, `docker-compose.dev.yml` for hot reload).
 
-This repository is the **starter template** for transversal projects. You will work on real company scenarios (Brasaland, TrackFlow, Nexova), building deliverables that map to course milestones (Web, Programming, Backend, Telemetry, RAG, Agents, Workflows, Real-time).
+## Features
 
-- Create a template from this repository.
-- Replace the placeholder `CONTEXT.md` with your assigned company context.
-- Use `skills/` and the directory-level `README.md` files as working guidance.
+- **Incidents.** Authenticated staff can register and track incidents, inspect a summary, and upload a CSV for analysis (`/incidents` in the backoffice; `POST /api/incidents/analyze`).
+- **Inventory and suppliers.** The backoffice manages medical supplies, deliveries, and usage, plus a supplier directory. Stock levels are computed in Supabase Postgres, not stored as a running total.
+- **Auth and accounts.** JWT login for the backoffice, profiles, and password-reset email via Resend. Public registration can be disabled with `ALLOW_PUBLIC_REGISTRATION`.
+- **Telemetry.** The API accepts events at `POST /telemetry/events` and exposes an operational report. The public website remains unauthenticated (`/` and `/application`).
 
----
+## Architecture
 
-## How to start
+```mermaid
+flowchart LR
+  website["Public website :3000"]
+  backoffice["Backoffice :3001"]
+  api["FastAPI API :8000"]
+  mcp["MCP server :8100"]
+  worker["Celery worker"]
+  redis["Redis"]
+  qdrant["Qdrant"]
+  db["Supabase Postgres"]
+  llm["Groq LLM"]
+  emb["OpenRouter embeddings"]
 
-1. **Use this repository as a template** and create your own project repo.
-2. **Clone** your repository (or open it in Codespaces).
-3. **Replace** `CONTEXT.md` with the full context for your assigned company.
-4. **Read this folder guide** and open the `README.md` of the folder you are working in.
-5. **Start implementing** in the right folder — do not dump everything in the root.
-6. **Document** what you add: each new app, service, agent, or pipeline gets a subfolder + README.
+  website --> api
+  backoffice -->|"HTTP, WebSocket, SSE"| api
+  api --> qdrant
+  api --> db
+  api --> redis
+  api --> llm
+  api --> emb
+  api --> mcp
+  mcp --> api
+  worker --> redis
+  worker --> db
+```
 
----
+The LangGraph support agent runs inside the API process. It retrieves policy chunks from Qdrant and calls operational tools only through the MCP server. Users, profiles, the incident manager, and the supplier directory are stored in TinyDB under `data/process/`. Inventory, reporting, and related transactional data live in Supabase Postgres. Redis is the Celery broker, a backend for agent memory in Docker, and the pub/sub channel for RFP SSE events.
 
-## How to think about this monorepo
+## Tech stack
 
-You are building **one company** across many milestones and projects. Each top-level folder has a **single responsibility** — like a real engineering team repo.
+| Layer | Technology |
+| --- | --- |
+| Public website and backoffice | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
+| API | FastAPI (Python 3.12), Uvicorn, SQLModel, TinyDB |
+| Agent and RAG | LangGraph, Qdrant, Groq (OpenAI-compatible API), OpenRouter embeddings, `langchain-mcp-adapters` |
+| MCP server | FastMCP + MCP Auth (`mcpauth`), OAuth-protected Streamable HTTP on port 8100 |
+| Jobs | Celery, Redis, Flower, Prefect |
+| Email | Resend (password reset) |
+| Local orchestration | Docker Compose (`docker-compose.yml`, `docker-compose.dev.yml`) |
 
-| Layer               | Folders                           | What lives here                                                  |
-| ------------------- | --------------------------------- | ---------------------------------------------------------------- |
-| **Company context** | `CONTEXT.md`                      | Domain facts, field names, constraints for your assigned company |
-| **User-facing**     | `uis/`, `services/`               | Frontends and backends users (or operators) interact with        |
-| **Data**            | `data/`                           | Raw files, pipelines, processed datasets, evaluation sets        |
-| **AI**              | `agents/`, `skills/`, `mcps/`     | Agents, reusable agent capabilities, MCP tool servers            |
-| **Automation**      | `workflows/`                      | n8n flows and cross-system orchestration                         |
-| **Reuse**           | `packages/`, `shared/`            | Shared types, SDKs, schemas, templates                           |
-| **Operations**      | `infra/`, `scripts/`, `internal/` | Docker, deploy configs, one-off scripts, internal CLIs           |
-| **Documentation**   | `docs/`                           | Architecture, decisions, conventions for the whole repo          |
+## Repository structure
 
-**Rule of thumb:** if it has a UI → `uis/`. If it exposes an API or runs in the background → `services/`. If it moves or transforms data → `data/`. If an AI model does the work → `agents/` (+ `skills/` or `mcps/` as needed).
+```text
+uis/website/                   Public Next.js site (:3000)
+uis/backoffice/                Staff operations UI (:3001)
+services/app/                  FastAPI application
+services/incidents_analysis/   Shared CSV analysis logic
+services/reporting/            Monthly reporting API
+mcps/incidents-inventory-mcp/  OAuth-protected MCP server
+data/pipelines/                LangGraph agent, RAG query, Prefect flow, RFP intake
+data/process/                  RAG indexation and runtime data
+data/raw/                      Source datasets
+data/eval/                     Evaluation sets
+packages/shared/               Shared Python validation (`healthcore_shared`)
+src/                           Shared TypeScript utilities used by the backoffice
+scripts/                       Seeds, RFP runners, sales-model training
+docs/                          Design docs and the knowledge-base corpus
+tests/                         API, pipeline, MCP, and security tests
+```
 
----
+Company briefing: [`CONTEXT.md`](./CONTEXT.md).
 
-## Current status of the template
+## Getting started
 
-> 💡 This repository currently provides a **base folder structure and documentation skeleton** only. It does not include runnable apps or global scripts yet.
->
-> - `CONTEXT.md` is a placeholder and must be replaced with your assigned company context.
-> - There is no root `AGENTS.md` yet.
-> - Shared package metadata exists in `packages/shared/package.json` (`@repo/shared-types`), but no workspace runner is configured at root.
+### Prerequisites
 
----
+- Docker and Docker Compose
+- [uv](https://docs.astral.sh/uv/) and Python 3.12 (for tests and running services on the host)
+- Node.js 20 (only if you run the Next.js apps outside Compose)
 
-## Folder guide — what goes where
+### Environment
 
-Read the linked `README.md` inside each folder before you start coding there.
+Copy the example file and fill in your own values. Do not commit `.env` or real keys.
 
-### Root files
+```bash
+cp .env.example .env
+```
 
-| Path                         | Purpose                                                                   | What you do here                                                                                              |
-| ---------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [`CONTEXT.md`](./CONTEXT.md) | Single source of truth for your company (Brasaland, TrackFlow, or Nexova) | **First step:** copy your assigned company briefing here so every app, agent, and prompt uses the same domain |
-| `docker-compose.yml`         | Local dev orchestration for the whole stack                               | Keep at repo root — wires `services/`, databases, and other containers from one place                         |
-| `README.md` / `README.es.md` | This guide                                                                | Orientation — you are here                                                                                    |
+You will need a Groq key (`LLM_API_KEY`), an OpenRouter key (`EMBEDDING_API_KEY`) if you use the knowledge assistant, Supabase connection variables for inventory and reporting, and a Resend key if you want password-reset email. Compose-oriented defaults (Redis, Qdrant, API, and MCP URLs) are already in [`.env.example`](./.env.example).
 
-### `uis/` — user interfaces
+Generate strong random values for `SECRET_KEY` and the service-client secrets (`AGENT_TOOL_CLIENT_SECRET`, `MCP_BACKEND_CLIENT_SECRET`) before running the agent or MCP server. With `SERVICE_CLIENTS_FROM_ENV=true` (the Compose default), the API registers those clients at startup.
 
-**Purpose:** All frontend applications — anything a human sees and clicks.
+### Run the stack with Docker
 
-**Put here:**
-
-- Public website (`website/`)
-- Internal admin / backoffice (`backoffice/`)
-- Customer portals, loyalty apps, Streamlit/Gradio tools, dashboards with a UI
-
-**Examples:** corporate landing page, operations backoffice, loyalty portal, telemetry dashboard UI
-
-→ See [`uis/README.md`](./uis/README.md)
-
-### `services/` — centralized company API (FastAPI)
-
-**Purpose:** One **centralized FastAPI backend** for the whole company — a single entry point that keeps complexity low as the project grows.
-
-**Put here:**
-
-- One main FastAPI app (`app/`) with routers/modules per domain (incidents, suppliers, and future domains)
-- Background workers only when they truly need to run separately from the API
-
-**Recommendation:** avoid splitting into many microservices early. Add endpoints to the same FastAPI app; extract a worker only when necessary.
-
-**Examples:** `/locations`, `/menus`, `/sales/reports`, webhook handlers, scheduled jobs
-
-→ See [`services/README.md`](./services/README.md)
-
-### Background worker operations
-
-The long-running monthly reporting pipeline is queued through Celery. Redis is
-the shared broker and result backend for the API, worker, and Flower.
-
-Start the complete stack:
+Production-like build (website on port 3000, backoffice on 3001, API on 8000, MCP on 8100):
 
 ```bash
 docker compose up --build
+# or: npm run docker:up
 ```
 
-Start or stop only the worker:
+Hot-reload development overlay (also publishes Flower at `http://localhost:5555`):
 
 ```bash
-docker compose up worker
-docker compose stop worker
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# or: npm run docker:dev
 ```
 
-Flower is available at `http://localhost:5555`. Submit a reporting run through
-`POST /reporting/pipeline-runs`, then poll `GET /tasks/{task_id}`. The endpoint
-returns `202 Accepted` with a task ID; task states are `pending`, `started`,
-`success`, and `failure`.
-
-Set `REDIS_URL` in `.env` when overriding the Compose default. Messages contain
-only small references such as `month_start`, never report payloads or PHI.
-Celery retries a failed task up to three times with exponential backoff. A task
-that exhausts its retries is recorded in the `task_dead_letters` database table
-with its task ID, attempt, complete error message, payload reference, and UTC
-timestamp.
-
-### `data/` — datasets, pipelines, and evaluation
-
-**Purpose:** Everything data-related, from raw files to production-ready tables.
-
-| Subfolder                                       | Purpose                      | What you do here                                                          |
-| ----------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
-| [`data/raw/`](./data/raw/README.md)             | Untouched source data        | Store dumps, exports, sample CSVs/JSON — document origin and PII rules    |
-| [`data/pipelines/`](./data/pipelines/README.md) | ETL/ELT jobs                 | Write ingestion, cleaning, and transformation scripts                     |
-| [`data/process/`](./data/process/README.md)     | Clean / intermediate outputs | Save artifacts produced by pipelines (features, aggregates, clean tables) |
-| [`data/eval/`](./data/eval/README.md)           | Quality measurement          | Golden sets, RAG/agent eval datasets, experiment metrics                  |
-
-Runtime note:
-- API runtime artifacts are also persisted under `data/process/` when needed by local execution.
-- Current examples: `data/process/results.csv` (incidents export) and `data/process/suppliers/suppliers.json` (TinyDB for supplier directory).
-
-**Flow:** `raw` → `pipelines` → `process` → consumed by `services/`, `uis/`, or `agents/`. Use `eval` to prove quality.
-
-### `agents/` — AI agents
-
-**Purpose:** Autonomous or semi-autonomous AI assistants for the company.
-
-**Put here:**
-
-- One subfolder per agent (e.g. `support-agent/`, `onboarding-agent/`)
-- Agent config, prompts, tools wiring, tests
-- Start from [`agents/_template/`](./agents/_template/README.md) when creating a new agent
-
-**Examples:** customer support bot, employee onboarding copilot, training assistant
-
-→ See [`agents/README.md`](./agents/README.md)
-
-### `skills/` — reusable agent capabilities
-
-**Purpose:** Packaged instructions + scripts that agents (or you in Cursor) reuse across the repo.
-
-**Put here:**
-
-- Skills for data analysis, code review, scraping, research, etc.
-- Each skill = a folder with `SKILL.md`, optional scripts and resources
-
-**Example included:** `skills/data-analysis/` (pandas cleaning script + metrics reference)
-
-→ See [`skills/README.md`](./skills/README.md)
-
-### `mcps/` — Model Context Protocol servers
-
-**Purpose:** Bridge AI models to your systems — databases, APIs, GitHub, custom tools.
-
-**Put here:**
-
-- One subfolder per MCP server (e.g. `database-mcp/`, `github-mcp/`)
-- Tool definitions, resources, and server config
-
-**When to use:** when an agent needs live access to data or actions your codebase alone cannot provide
-
-→ See [`mcps/README.md`](./mcps/README.md)
-
-### `workflows/` — automation and orchestration
-
-**Purpose:** Connect systems without writing full apps — scheduled jobs, webhooks, notifications.
-
-**Put here:**
-
-- n8n workflow exports, Make/Zapier configs, or orchestration docs
-- Flows that link `services/`, `data/pipelines/`, and `agents/`
-
-**Examples:** new-order → Slack alert, nightly ETL trigger, lead → CRM sync
-
-→ See [`workflows/README.md`](./workflows/README.md)
-
-### `packages/` — shared libraries
-
-**Purpose:** Versionable code reused by multiple apps, agents, or pipelines.
-
-**Put here:**
-
-- Shared TypeScript types (`packages/shared/` → `@repo/shared-types`)
-- UI component libraries, API clients, analytics SDKs
-
-**Rule:** if `uis/` and `services/` both need the same interface → extract it here
-
-→ See [`packages/README.md`](./packages/README.md)
-
-### `shared/` — loose shared assets
-
-**Purpose:** Resources that are not a full package — schemas, templates, static assets, short docs.
-
-**Put here:**
-
-- JSON schemas, email templates, OpenAPI specs, design tokens
-- Anything reused but too small or non-code for `packages/`
-
-→ See [`shared/README.md`](./shared/README.md)
-
-### `docs/` — cross-cutting documentation
-
-**Purpose:** Architecture and decisions that span the whole company project.
-
-**Put here:**
-
-- System architecture diagrams, ADRs, security/observability guides
-- Conventions not tied to one app or agent
-
-→ See [`docs/README.md`](./docs/README.md)
-
-### `infra/` — infrastructure and deployment
-
-**Purpose:** How the company project runs in Docker, cloud, or CI.
-
-**Put here:**
-
-- Dockerfiles, Terraform, K8s manifests, Nginx configs, CI/CD pipelines
-
-**Keep at repo root:** `docker-compose.yml` — orchestrates local dev for `services/`, databases, and other containers from one place.
-
-→ See [`infra/README.md`](./infra/README.md)
-
-### `scripts/` — helper scripts
-
-**Purpose:** Small, repeatable automation — not full apps.
-
-**Put here:**
-
-- Setup scripts, seed data generators, lint wrappers, one-off migrations
-- Document each script: what it does, args, and how to run it
-
-**Difference from `internal/`:** scripts are usually single files; `internal/` tools are structured projects with their own deps and tests.
-
-→ See [`scripts/README.md`](./scripts/README.md)
-
-### `internal/` — internal developer tools
-
-**Purpose:** Robust utilities for the engineering team.
-
-**Put here:**
-
-- CLIs, packaged migration tools, prompt evaluators
-- Tools with their own `package.json`, tests, and install steps
-
-→ See [`internal/README.md`](./internal/README.md)
-
----
-
-## Where should I put this?
-
-Quick decision guide:
-
-```text
-Does it have buttons and screens?          → uis/
-Does it run on a server / API / queue?     → services/
-Is it raw or transformed data?             → data/raw/ or data/process/
-Does it move data between systems?         → data/pipelines/
-Do you measure AI/pipeline quality?        → data/eval/
-Is it an AI assistant with a goal?         → agents/
-Is it a reusable AI capability/instruction?→ skills/
-Does AI need to call external tools/APIs?  → mcps/
-Is it n8n / scheduled automation?          → workflows/
-Will 2+ folders import the same code?      → packages/
-Is it a schema/template/asset, not a lib?  → shared/
-Is it architecture or team-wide docs?      → docs/
-Is it docker-compose for local dev?        → repo root
-Is it Docker / deploy / cloud config?      → infra/
-Is it a one-off script?                    → scripts/
-Is it a CLI tool with its own package?     → internal/
+Check that the API and MCP server are up:
+
+```bash
+curl http://localhost:8000/health
+curl http://localhost:8100/health
 ```
 
----
+Then open [http://localhost:3000](http://localhost:3000) (website) and [http://localhost:3001](http://localhost:3001) (backoffice).
 
-## Repository structure (tree)
+Redis and Qdrant stay on the Compose network and are not published on the host. After the stack is running, index the knowledge-base documents into Qdrant (needs valid embedding credentials):
 
-```text
-ai-engineering-company-project-monorepo/
-├── README.md / README.es.md   # This guide
-├── CONTEXT.md                 # ← Replace with your company briefing
-├── docker-compose.yml         # ← Local dev orchestration (repo root)
-├── uis/                       # Frontends (website, backoffice, dashboards)
-├── services/                  # Centralized FastAPI company API
-├── data/
-│   ├── raw/                   # Source datasets
-│   ├── pipelines/             # ETL/ELT jobs
-│   ├── process/               # Clean / intermediate outputs
-│   └── eval/                  # Evaluation sets and metrics
-├── agents/                    # AI agents (+ _template/ starter)
-├── skills/                    # Reusable agent skills
-├── mcps/                      # MCP servers for tool access
-├── workflows/                 # n8n and automation flows
-├── packages/                  # Shared libraries (@repo/shared-types, …)
-├── shared/                    # Schemas, templates, loose assets
-├── docs/                      # Architecture and cross-cutting docs
-├── infra/                     # Docker, Terraform, deployment
-├── scripts/                   # Helper scripts
-└── internal/                  # Internal CLIs and dev tools
+```bash
+uv run python -m data.process.rag
 ```
 
----
+Optional seeds (from the repo root):
 
-## Links
+```bash
+uv run python -m services.app.core.seed
+uv run python -m services.app.core.inventory_seed
+PYTHONPATH=packages/shared uv run python scripts/seed_incidents.py
+```
 
-- [4Geeks Academy — AI Engineering](https://4geeksacademy.com/es/programas-de-carrera/ingenieria-ia)
-- [How to start a coding project](https://4geeks.com/lesson/how-to-start-a-project)
+### Local development without Compose
 
----
+The API, MCP server, and UIs can also run on the host. Redis, Qdrant, and the worker still need to be available for the agent, memory, RFP SSE, and reporting.
 
-## Contributors
+```bash
+# API
+PYTHONPATH=packages/shared uv run python -m uvicorn services.app.main:app --reload
 
-This template was built as part of the 4Geeks Academy AI Engineering Career Program by [@marcogonzalo](https://www.linkedin.com/in/marcogonzalo) and [@alesanchezr](https://x.com/alesanchezr) and many other contributors. Find out more about our [AI Engineering Course](https://4geeksacademy.com/en/career-programs/ai-engineering), and [other courses](https://4geeksacademy.com/en/program-comparison).
+# MCP server (API already running on :8000)
+PYTHONPATH=. uv run uvicorn incidents_inventory_mcp.app:app \
+    --app-dir mcps/incidents-inventory-mcp --port 8100
 
-You can find other templates and resources like this at the [4Geeks Academy GitHub page](https://github.com/4geeksacademy).
+# Public website
+cd uis/website && npm install && npm run dev
 
-_This template is maintained by 4Geeks Academy for the AI Engineering track. For exclusive use in the programme._
+# Backoffice (port 3001, so it does not collide with the website)
+cd uis/backoffice && npm install && PORT=3001 npm run dev
+```
+
+## Testing
+
+```bash
+uv sync --group dev
+uv run python -m pytest
+```
+
+Focused suites:
+
+```bash
+uv run python -m pytest tests/mcps -q
+uv run python -m pytest tests/pipelines -q
+```
+
+Backoffice auth unit tests:
+
+```bash
+cd uis/backoffice && npm run test:auth
+```
+
+## Documentation
+
+| Topic | Document |
+| --- | --- |
+| Company briefing | [`CONTEXT.md`](./CONTEXT.md) |
+| Architecture proposal | [`docs/architecture/ARCHITECTURE_PROPOSAL.md`](./docs/architecture/ARCHITECTURE_PROPOSAL.md) |
+| RAG design | [`docs/rag/rag-design.md`](./docs/rag/rag-design.md) |
+| Agent graph and MCP transport | [`docs/rag/agent-graph.md`](./docs/rag/agent-graph.md) |
+| MCP server | [`docs/mcp/mcp-server.md`](./docs/mcp/mcp-server.md), [`mcps/incidents-inventory-mcp/README.md`](./mcps/incidents-inventory-mcp/README.md) |
+| Knowledge-base corpus | [`docs/company-knowledge-base/README.md`](./docs/company-knowledge-base/README.md) |
+| RFP intake briefing and sample PDFs | [`docs/rfp-request/healthcore-BRIEFING.md`](./docs/rfp-request/healthcore-BRIEFING.md) |
+| Incident manager | [`docs/incident-manager/CONTEXT-HealthCore.md`](./docs/incident-manager/CONTEXT-HealthCore.md) |
+| Inventory | [`docs/inventory/CONTEXT-HealthCore.en.md`](./docs/inventory/CONTEXT-HealthCore.en.md) |
+| Supplier directory | [`docs/supplier-directory/CONTEXT-HealthCore.md`](./docs/supplier-directory/CONTEXT-HealthCore.md) |
+| Data pipelines | [`data/pipelines/PIPELINE_DESIGN.md`](./data/pipelines/PIPELINE_DESIGN.md) |
+| Sales forecasting | [`docs/sales-forecasting/CONTEXT-healthcore.en.md`](./docs/sales-forecasting/CONTEXT-healthcore.en.md) |
+| WebSocket chat | [`docs/real-time-comunication/websocket-part2-design.md`](./docs/real-time-comunication/websocket-part2-design.md) |
+| RFP SSE | [`docs/real-time-notification/sse-part1-design.md`](./docs/real-time-notification/sse-part1-design.md) |
+| Telemetry plan | [`docs/telemetry/telemetry-plan.md`](./docs/telemetry/telemetry-plan.md) |
+| API and UI notes | [`services/README.md`](./services/README.md), [`uis/README.md`](./uis/README.md) |
+| Docs index | [`docs/README.md`](./docs/README.md) |
+
+## Author
+
+[Ociel Gallardo](https://github.com/GallaGit)
