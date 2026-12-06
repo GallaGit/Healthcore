@@ -6,6 +6,12 @@ HealthCore ofrece al personal un asistente de conocimiento sobre las políticas 
 
 _These instructions are also available in [English](./README.md)._
 
+## Captura
+
+![Login del backoffice de HealthCore con su auditoría Lighthouse de escritorio: 98 en accesibilidad, 100 en buenas prácticas y 100 en SEO](./docs/audit/before/Backoffice-Desktop-test.png)
+
+_Login del backoffice (`uis/backoffice`) y su auditoría Lighthouse de escritorio. Hay más capturas de auditoría en [`docs/audit/`](./docs/audit/)._
+
 ## Puntos destacados
 
 - **Servidor MCP con OAuth 2.1.** Un servidor Model Context Protocol independiente (`mcps/incidents-inventory-mcp`, puerto 8100) expone consultas y altas de incidentes, el último ticket de RFP y el stock de inventario en solo lectura. Es un servidor de recursos OAuth 2.1: la API emite tokens de servicio RS256; las escrituras de inventario se rechazan siempre.
