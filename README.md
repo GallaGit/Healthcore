@@ -6,12 +6,6 @@ HealthCore gives clinic staff a knowledge assistant over company policies, an in
 
 _Esta documentación también está en [español](./README.es.md)._
 
-## Screenshot
-
-![HealthCore backoffice sign-in with its Lighthouse desktop audit: 98 accessibility, 100 best practices, 100 SEO](./docs/audit/before/Backoffice-Desktop-test.png)
-
-_Backoffice sign-in (`uis/backoffice`) and its Lighthouse desktop audit. More audit captures live in [`docs/audit/`](./docs/audit/)._
-
 ## Highlights
 
 - **OAuth 2.1 MCP server.** A standalone Model Context Protocol server (`mcps/incidents-inventory-mcp`, port 8100) exposes incident lookups and writes, the latest RFP ticket, and read-only inventory stock. It is an OAuth 2.1 resource server: the API issues RS256 service tokens; inventory writes are always refused.
