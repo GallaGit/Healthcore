@@ -46,6 +46,10 @@ def _int_to_b64url(value: int) -> str:
 def _signing_key() -> rsa.RSAPrivateKey:
     inline = (os.getenv("OAUTH_JWT_PRIVATE_KEY_PEM") or "").strip()
     if inline:
+        # Single-line secret UIs (Vercel, Render, .env files) often store the
+        # PEM with literal "\n" sequences instead of real newlines.
+        if "\\n" in inline and "\n" not in inline:
+            inline = inline.replace("\\n", "\n")
         return serialization.load_pem_private_key(inline.encode(), password=None)
 
     path = Path(os.getenv("OAUTH_JWT_PRIVATE_KEY_FILE") or DEFAULT_KEY_PATH)
