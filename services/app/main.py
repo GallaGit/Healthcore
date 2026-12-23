@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from services.app.core.cors import cors_allow_origin_regex, cors_allow_origins
 from services.app.core.middleware import timing_middleware
 from services.app.routers.incidents import router as incidents_router
 from services.app.routers.suppliers import router as suppliers_router
@@ -41,6 +42,11 @@ async def lifespan(_app: FastAPI):
             logging.getLogger(__name__).exception(
                 "Service client bootstrap from env failed"
             )
+    # Ephemeral auth store (free-tier hosts): opt-in, env-driven seeding.
+    # No-ops unless the BOOTSTRAP_* variables are set (see core/bootstrap.py).
+    from services.app.core.bootstrap import run_bootstrap_from_env
+
+    run_bootstrap_from_env()  # never raises; each step logs its own failure
     if is_inventory_db_configured():
         init_inventory_db()
         seed_inventory()
@@ -70,12 +76,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-    ],
+    # CORS_ORIGINS / CORS_ORIGIN_REGEX (see services/app/core/cors.py); the
+    # localhost list stays the default so Docker Compose dev is unchanged.
+    allow_origins=cors_allow_origins(),
+    allow_origin_regex=cors_allow_origin_regex(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
