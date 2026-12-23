@@ -110,13 +110,18 @@ It prints chunk statistics when done. It is idempotent (deterministic point ids)
 
 ## 6. Backend host
 
-### Option A — Render (0 €)
+### Option A — Render (0 €, recommended): Blueprint `render.yaml`
 
-1. Render → **New → Web Service** → connect `GallaGit/Healthcore` (public repo, branch `main`).
-2. **Runtime: Docker**. *Dockerfile Path*: `deploy/single-container/Dockerfile`. *Docker Build Context Directory*: `.` (repo root). Instance type **Free**.
-3. *Health Check Path*: `/health`.
-4. Add the environment variables from section 7 (Render provides `PORT` and `RENDER_EXTERNAL_URL`; `OAUTH_ISSUER_URL` defaults to the latter).
-5. Deploy. The first build takes several minutes.
+The repo root has a [Render Blueprint](https://render.com/docs/blueprint-spec) (`render.yaml`): one **free** Docker web service `healthcore-api` built from `deploy/single-container/Dockerfile` (context `.`), health check `/health`, auto-deploy on every commit to `main`. It already sets the 512 MB-friendly defaults (`CELERY_POOL=solo`, `CELERY_CONCURRENCY=1`, one uvicorn worker, no Flower, `APP_ENV=production`, `ALLOW_PUBLIC_REGISTRATION=false`, `BOOTSTRAP_SEED_DEMO_DATA=true`, Groq/OpenRouter base URLs). Every secret is declared with `sync: false`: the file contains **no values**.
+
+1. Render → **New → Blueprint** → connect GitHub and pick `GallaGit/Healthcore` (branch `main`, so merge the deploy PR first). Render reads `render.yaml`.
+2. Render asks for each `sync: false` variable once: paste the values from section 7 (you generate/copy them yourself; never through chat). For `CORS_ORIGINS` / `FRONTEND_BASE_URL` use a temporary value (e.g. `https://example.invalid`) until Vercel exists (section 8).
+3. **Apply**. The first Docker build takes several minutes. The service URL is `https://healthcore-api-<suffix>.onrender.com` (Render injects `PORT` and `RENDER_EXTERNAL_URL`; the entrypoint uses the latter as `OAUTH_ISSUER_URL`).
+4. Later changes to secrets: service → **Environment** (Render ignores `sync: false` keys on Blueprint re-syncs). Changing a variable triggers a redeploy.
+
+Manual alternative (no Blueprint): New → Web Service → Docker, Dockerfile `deploy/single-container/Dockerfile`, context `.`, instance **Free**, health check `/health`, then add the same variables.
+
+**Cold start**: the free instance sleeps after 15 min without traffic and takes ~1 min to wake. Optional (free): a monitor such as UptimeRobot or cron-job.org hitting `https://<backend>/health` every 10–14 min keeps it awake (one service always on ≈ 744 h < 750 free h/month). It costs Upstash commands (≈ 30 s Celery polling continues), still inside 500 K/month.
 
 ### Option B — Hugging Face Docker Space (needs PRO)
 

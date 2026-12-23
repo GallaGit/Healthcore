@@ -1,0 +1,85 @@
+# Render Blueprint — Healthcore backend on the FREE instance type (0 €).
+# Spec: https://render.com/docs/blueprint-spec
+# One Docker web service = API ($PORT) + MCP (127.0.0.1:8100) + Celery worker
+# (see deploy/single-container/). Frontend goes to Vercel (deploy/README.md).
+#
+# NEVER put secret values here. Every `sync: false` variable is prompted for
+# in the Render Dashboard the first time the Blueprint is created; afterwards
+# add/change them under the service's Environment tab.
+services:
+  - type: web
+    name: healthcore-api
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./deploy/single-container/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # --- Non-secret defaults tuned for 512 MB -------------------------------
+      - key: APP_ENV
+        value: "production"
+      - key: ALLOW_PUBLIC_REGISTRATION
+        value: "false"
+      - key: CELERY_POOL
+        value: "solo"
+      - key: CELERY_CONCURRENCY
+        value: "1"
+      - key: CELERY_BROKER_POLLING_INTERVAL
+        value: "30"
+      - key: HC_ENABLE_MCP
+        value: "true"
+      - key: HC_ENABLE_WORKER
+        value: "true"
+      - key: RAG_COLLECTION
+        value: "healthcore_knowledge"
+      - key: LLM_API_URL
+        value: "https://api.groq.com/openai/v1"
+      - key: EMBEDDING_API_URL
+        value: "https://openrouter.ai/api/v1"
+      - key: BOOTSTRAP_SEED_DEMO_DATA
+        value: "true"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      # --- Values Ociel loads himself (prompted on first Blueprint sync) ------
+      - key: SECRET_KEY
+        sync: false
+      - key: OAUTH_JWT_PRIVATE_KEY_PEM
+        sync: false
+      - key: AGENT_TOOL_CLIENT_SECRET
+        sync: false
+      - key: MCP_BACKEND_CLIENT_SECRET
+        sync: false
+      - key: TELEMETRY_INGEST_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: EMBEDDING_API_KEY
+        sync: false
+      - key: EMBEDDING_MODEL
+        sync: false
+      - key: EMBEDDING_DIM
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false

@@ -388,3 +388,51 @@ def test_signing_key_comes_from_env_and_survives_restart(monkeypatch, tmp_path, 
         monkeypatch.undo()
         oauth_keys._signing_key.cache_clear()
         oauth_keys.get_kid.cache_clear()
+
+
+# --------------------------------------------------------------------------- #
+# Render Blueprint (render.yaml)
+# --------------------------------------------------------------------------- #
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _render_service():
+    yaml = pytest.importorskip("yaml")
+    with open(os.path.join(_ROOT, "render.yaml"), encoding="utf-8") as fh:
+        spec = yaml.safe_load(fh)
+    (svc,) = spec["services"]
+    return svc
+
+
+def test_render_blueprint_is_one_free_docker_web_service():
+    svc = _render_service()
+    assert svc["type"] == "web"
+    assert svc["runtime"] == "docker"
+    assert svc["plan"] == "free"
+    assert svc["healthCheckPath"] == "/health"
+    assert os.path.isfile(os.path.join(_ROOT, svc["dockerfilePath"]))
+    assert svc["dockerContext"] == "."
+
+
+def test_render_blueprint_fits_512mb_and_has_no_secret_values():
+    svc = _render_service()
+    env = {e["key"]: e for e in svc["envVars"]}
+    assert env["CELERY_POOL"]["value"] == "solo"
+    assert env["CELERY_CONCURRENCY"]["value"] == "1"
+    assert env["APP_ENV"]["value"] == "production"
+    assert "PORT" not in env  # Render injects it
+    for key in (
+        "SECRET_KEY", "OAUTH_JWT_PRIVATE_KEY_PEM", "AGENT_TOOL_CLIENT_SECRET",
+        "MCP_BACKEND_CLIENT_SECRET", "TELEMETRY_INGEST_KEY", "DATABASE_URL",
+        "REDIS_URL", "QDRANT_API_KEY", "LLM_API_KEY", "EMBEDDING_API_KEY",
+        "RESEND_API_KEY", "BOOTSTRAP_ADMIN_PASSWORD",
+    ):
+        assert env[key] == {"key": key, "sync": False}, key
+
+
+def test_entrypoint_runs_a_single_uvicorn_worker_on_port():
+    with open(os.path.join(_ROOT, "deploy/single-container/entrypoint.sh"), encoding="utf-8") as fh:
+        src = fh.read()
+    assert '--port "${PORT}" --workers 1' in src
+    assert "flower" not in src.lower().replace("flower is", "")

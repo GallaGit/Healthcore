@@ -101,7 +101,7 @@ supervise() {
 
 # --- API (public, single worker: chat sessions/LangGraph state are in-process)
 log "starting API on 0.0.0.0:${PORT}"
-uvicorn services.app.main:app --host 0.0.0.0 --port "${PORT}" \
+uvicorn services.app.main:app --host 0.0.0.0 --port "${PORT}" --workers 1 \
   --proxy-headers --forwarded-allow-ips='*' &
 API_PID=$!
 CHILD_PIDS+=("$API_PID")
