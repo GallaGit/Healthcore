@@ -1,0 +1,211 @@
+# HealthCore — DevSecOps CI/CD demo: GitHub Actions -> GHCR -> AWS EC2 (via SSM).
+#
+# Render stays the PRIMARY production deploy (render.yaml). This workflow adds
+# an OPTIONAL AWS demo path. Nothing here touches AWS unless you opt in:
+# the deploy job only runs on push to main AND when the repository variable
+# AWS_DEPLOY_ENABLED == 'true' (unset by default => no AWS calls, no cost).
+#
+# Jobs
+#   lint    ruff (syntax errors + undefined names; the full rule set has
+#           pre-existing findings) + shell syntax check of deploy scripts
+#   test    pytest (backend) + backoffice unit tests
+#   image   build deploy/single-container/Dockerfile, scan it with Trivy
+#           (fails on CRITICAL), push to GHCR only on main
+#   k8s     kind cluster: server-side dry-run of deploy/k8s manifests
+#   deploy  OIDC login to AWS (no long-lived keys) + SSM Run Command on the
+#           EC2 instance tagged Project=healthcore, which runs deploy/aws/deploy.sh
+#
+# Repository variables used by the deploy job (Settings -> Secrets and variables
+# -> Actions -> Variables): AWS_DEPLOY_ENABLED, AWS_ROLE_ARN, AWS_REGION.
+name: AWS EC2 demo CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Default for every job: read the code, nothing else. Jobs that need more
+# declare it themselves (least privilege).
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-ec2-cicd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE_NAME: ghcr.io/gallagit/healthcore-api
+
+jobs:
+  lint:
+    name: Lint (ruff + bash -n)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # E9 = syntax/IO errors, F63/F7/F82 = undefined names, broken comparisons,
+      # unused names in __all__. Broader rule sets currently report old findings.
+      - name: Ruff
+        run: uvx ruff check --select E9,F63,F7,F82 .
+      - name: Shell syntax
+        run: bash -n deploy/aws/deploy.sh deploy/aws/user-data.sh deploy/single-container/entrypoint.sh
+
+  test:
+    name: Tests (pytest + backoffice)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python dependencies
+        run: uv sync --frozen
+      - name: Pytest
+        run: uv run pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: uis/backoffice/package-lock.json
+      - name: Backoffice unit tests
+        working-directory: uis/backoffice
+        run: |
+          npm ci --no-audit --no-fund
+          npm run test:auth
+
+  image:
+    name: Build, scan (Trivy) and push image
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write        # push to GHCR with GITHUB_TOKEN (only on main)
+      security-events: write # upload the Trivy SARIF report to code scanning
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (load locally, not pushed yet)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/single-container/Dockerfile
+          load: true
+          tags: healthcore-api:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Trivy SARIF report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: healthcore-api:scan
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          # Vulnerabilities only: the uv download cache left in the image contains
+          # third-party sample files that Trivy's secret scanner flags.
+          scanners: vuln
+      - name: Upload SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@v3
+        # Code scanning may be unavailable (e.g. fork PRs): don't fail for that.
+        continue-on-error: true
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image
+      - name: Trivy gate (fail on CRITICAL, ignore unfixed)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: healthcore-api:scan
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          scanners: vuln
+          exit-code: "1"
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push image (sha + latest)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          docker tag healthcore-api:scan "$IMAGE_NAME:${{ github.sha }}"
+          docker tag healthcore-api:scan "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:${{ github.sha }}"
+          docker push "$IMAGE_NAME:latest"
+
+  k8s:
+    name: Kubernetes manifests (kind)
+    needs: [lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+      - name: Validate manifests against the API server (dry-run)
+        run: |
+          kubectl apply -f deploy/k8s/namespace.yaml
+          kubectl apply --dry-run=server -f deploy/k8s/
+          kubectl apply -f deploy/k8s/
+          kubectl -n healthcore get all,configmap,networkpolicy
+
+  deploy:
+    name: Deploy to EC2 via SSM (opt-in)
+    needs: [image, k8s]
+    # Off by default: only on push to main and only if you set the variable.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # request the GitHub OIDC token that AWS trusts
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC, no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: healthcore-gha-${{ github.run_id }}
+      - name: Send deploy command to the instance (SSM)
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Ship the committed deploy script itself (base64) so the instance
+          # runs exactly what is on main, without cloning the repo.
+          script_b64="$(base64 -w0 deploy/aws/deploy.sh)"
+          jq -n --arg s "$script_b64" --arg img "$IMAGE" \
+            '{commands: ["echo \($s) | base64 -d > /tmp/healthcore-deploy.sh", "bash /tmp/healthcore-deploy.sh \($img)"]}' \
+            > /tmp/ssm-params.json
+          cmd_id="$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --comment "HealthCore deploy ${GITHUB_SHA::7}" \
+            --targets "Key=tag:Project,Values=healthcore" \
+            --parameters file:///tmp/ssm-params.json \
+            --timeout-seconds 600 \
+            --query Command.CommandId --output text)"
+          echo "SSM command: $cmd_id"
+          for i in $(seq 1 60); do
+            sleep 10
+            status="$(aws ssm list-command-invocations --command-id "$cmd_id" \
+              --query 'CommandInvocations[0].Status' --output text)"
+            echo "status: $status"
+            case "$status" in
+              Success) break ;;
+              Failed|Cancelled|TimedOut)
+                aws ssm list-command-invocations --command-id "$cmd_id" --details \
+                  --query 'CommandInvocations[0].CommandPlugins[0].[Output]' --output text
+                exit 1 ;;
+              None|"") [[ $i -lt 6 ]] || { echo "No instance with tag Project=healthcore answered"; exit 1; } ;;
+            esac
+          done
+          [[ "$status" == "Success" ]] || { echo "Timed out waiting for SSM"; exit 1; }
+          aws ssm list-command-invocations --command-id "$cmd_id" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].[Output]' --output text
