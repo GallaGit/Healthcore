@@ -1,0 +1,26 @@
+# Optional: default-deny ingress in the namespace, then allow HTTP to the API
+# from any pod in the cluster (demo). Egress is left open because the backend
+# needs Supabase, Upstash, Qdrant Cloud, Groq and OpenRouter.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: healthcore
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-http-to-api
+  namespace: healthcore
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: healthcore
+  policyTypes: ["Ingress"]
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 7860

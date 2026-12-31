@@ -1,0 +1,34 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadHealthcoreParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParametersByPath",
+        "ssm:GetParameters",
+        "ssm:GetParameter"
+      ],
+      "Resource": [
+        "arn:aws:ssm:*:<ACCOUNT_ID>:parameter/healthcore/prod",
+        "arn:aws:ssm:*:<ACCOUNT_ID>:parameter/healthcore/prod/*",
+        "arn:aws:ssm:*:<ACCOUNT_ID>:parameter/healthcore/ghcr",
+        "arn:aws:ssm:*:<ACCOUNT_ID>:parameter/healthcore/ghcr/*"
+      ]
+    },
+    {
+      "Sid": "DecryptOnlyThoseParameters",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.<REGION>.amazonaws.com"
+        },
+        "StringLike": {
+          "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:<REGION>:<ACCOUNT_ID>:parameter/healthcore/*"
+        }
+      }
+    }
+  ]
+}

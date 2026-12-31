@@ -1,0 +1,21 @@
+# Non-secret configuration (same defaults as render.yaml).
+# Secrets (SECRET_KEY, DATABASE_URL, ...) go in the Secret, never here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: healthcore-config
+  namespace: healthcore
+data:
+  APP_ENV: "production"
+  ALLOW_PUBLIC_REGISTRATION: "false"
+  CELERY_POOL: "solo"
+  CELERY_CONCURRENCY: "1"
+  CELERY_BROKER_POLLING_INTERVAL: "30"
+  HC_ENABLE_MCP: "true"
+  HC_ENABLE_WORKER: "true"
+  RAG_COLLECTION: "healthcore_knowledge"
+  LLM_API_URL: "https://api.groq.com/openai/v1"
+  EMBEDDING_API_URL: "https://openrouter.ai/api/v1"
+  BOOTSTRAP_SEED_DEMO_DATA: "true"
+  WEB_CONCURRENCY: "1"
+  PORT: "7860"

@@ -1,0 +1,84 @@
+# HealthCore backend (single container: API + MCP + Celery worker).
+# Demo manifest: CI applies it to a temporary kind cluster only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: healthcore-api
+  namespace: healthcore
+  labels:
+    app.kubernetes.io/name: healthcore
+spec:
+  replicas: 1
+  # Chat sessions live in process memory: one replica, Recreate on update.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: healthcore
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: healthcore
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: healthcore-api
+          image: ghcr.io/gallagit/healthcore-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 7860
+          envFrom:
+            - configMapRef:
+                name: healthcore-config
+            - secretRef:
+                name: healthcore-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 800Mi
+          # /health is unauthenticated.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            # Writable paths while the root filesystem stays read-only.
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /home/user/app/data/process
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}

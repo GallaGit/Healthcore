@@ -1,0 +1,8 @@
+# Demo namespace for the Kubernetes manifests (validated in CI with kind).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: healthcore
+  labels:
+    app.kubernetes.io/name: healthcore
+    pod-security.kubernetes.io/enforce: restricted
